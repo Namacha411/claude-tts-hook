@@ -25,21 +25,21 @@ class VoisonaBackend:
     def __init__(self, cfg: Config) -> None:
         self._cfg = cfg
         self._session = requests.Session()
-        if cfg.auth:
-            user, _, password = cfg.auth.partition(":")
+        if cfg.voisona.auth:
+            user, _, password = cfg.voisona.auth.partition(":")
             self._session.auth = (user, password)
 
     def _post_synthesis(self, text: str) -> str:
         body: dict = {
             "force_enqueue": True,
-            "language": self._cfg.language,
+            "language": self._cfg.voisona.language,
             "text": text,
             "destination": "audio_device",
         }
-        if self._cfg.voice_name:
-            body["voice_name"] = self._cfg.voice_name
-        if self._cfg.voice_version:
-            body["voice_version"] = self._cfg.voice_version
+        if self._cfg.voisona.voice_name:
+            body["voice_name"] = self._cfg.voisona.voice_name
+        if self._cfg.voisona.voice_version:
+            body["voice_version"] = self._cfg.voisona.voice_version
         r = self._session.post(f"{_BASE}/speech-syntheses", json=body, timeout=10)
         r.raise_for_status()
         data = r.json()
@@ -50,7 +50,7 @@ class VoisonaBackend:
 
     def _wait(self, uuid: str) -> None:
         cfg = self._cfg
-        deadline = time.monotonic() + cfg.poll_timeout
+        deadline = time.monotonic() + cfg.voisona.poll_timeout
         while time.monotonic() < deadline:
             r = self._session.get(f"{_BASE}/speech-syntheses/{uuid}", timeout=10)
             r.raise_for_status()
@@ -61,8 +61,8 @@ class VoisonaBackend:
                 return
             if state in _FAILURE_STATES:
                 raise RuntimeError(f"VoiSona synthesis failed: state={state!r}, uuid={uuid}")
-            time.sleep(cfg.poll_interval)
-        raise TimeoutError(f"VoiSona synthesis timed out after {cfg.poll_timeout}s")
+            time.sleep(cfg.voisona.poll_interval)
+        raise TimeoutError(f"VoiSona synthesis timed out after {cfg.voisona.poll_timeout}s")
 
     def speak(self, text: str) -> None:
         text = to_katakana(romanize_english(clean_text(text)))
@@ -86,22 +86,23 @@ class VoisonaBackend:
                     break
             else:
                 data = []
+        lang = self._cfg.voisona.language
         result = []
         for v in data:
             if isinstance(v, str):
                 result.append(VoiceInfo(
                     name=v,
                     display_name=v,
-                    languages=[self._cfg.language],
+                    languages=[lang],
                     version="",
                 ))
             else:
                 name = v.get("voice_name", v.get("name", ""))
                 version = v.get("voice_version", v.get("version", ""))
-                langs = v.get("languages", [self._cfg.language])
+                langs = v.get("languages", [lang])
                 display_names: list = v.get("display_names", [])
                 display_name = next(
-                    (dn.get("name", "") for dn in display_names if dn.get("language") == self._cfg.language),
+                    (dn.get("name", "") for dn in display_names if dn.get("language") == lang),
                     display_names[0].get("name", name) if display_names else v.get("display_name", name),
                 )
                 result.append(VoiceInfo(

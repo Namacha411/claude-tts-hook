@@ -8,7 +8,12 @@ from pathlib import Path
 from typing import Any
 
 from .backends import get_backend
-from .config import Config, config_path, load_config, save_config
+from .config import Config, VoisonaConfig, VoicevoxConfig, config_path, load_config, save_config
+
+_BACKEND_CONFIGS: dict[str, type] = {
+    "voisona": VoisonaConfig,
+    "voicevox": VoicevoxConfig,
+}
 
 
 def _claude_settings_path() -> Path:
@@ -22,29 +27,46 @@ def _mask_auth(auth: str | None) -> str | None:
     return f"{user}:***"
 
 
-def _parse_value(key: str, raw: str, cfg: Config) -> Any:
+def _parse_key(key: str) -> tuple[str | None, str]:
+    """Return (backend_name_or_None, field_name)."""
+    if "." in key:
+        backend_name, field_name = key.split(".", 1)
+        return backend_name, field_name
+    if key in Config.__dataclass_fields__:
+        return None, key
+    raise KeyError(f"Unknown config key: {key!r}. Use 'backend.field' notation for backend-specific settings.")
+
+
+def _parse_value(backend_name: str | None, field_name: str, raw: str, cfg: Config) -> Any:
     if raw.lower() in ("null", "none"):
         return None
-    field = Config.__dataclass_fields__.get(key)
+    if backend_name is None:
+        fields = Config.__dataclass_fields__
+        current = getattr(cfg, field_name, None)
+    else:
+        backend_cls = _BACKEND_CONFIGS.get(backend_name)
+        if backend_cls is None:
+            raise KeyError(f"Unknown backend: {backend_name!r}")
+        fields = backend_cls.__dataclass_fields__
+        current = getattr(getattr(cfg, backend_name), field_name, None)
+
+    field = fields.get(field_name)
     if field is None:
-        raise KeyError(f"Unknown config key: {key!r}")
-    origin = field.default
+        raise KeyError(f"Unknown field: {field_name!r}")
+
     ftype = field.type
-    # Resolve string annotations
     if isinstance(ftype, str):
         ftype = eval(ftype, {"str": str, "int": int, "float": float, "bool": bool, "None": type(None)})
-    # Determine target type from default or annotation
-    if isinstance(origin, bool) or raw.lower() in ("true", "false"):
+
+    if isinstance(getattr(field, "default", None), bool) or raw.lower() in ("true", "false"):
         return raw.lower() == "true"
     try:
-        current = getattr(cfg, key)
         if isinstance(current, int) and not isinstance(current, bool):
             return int(raw)
         if isinstance(current, float):
             return float(raw)
     except (TypeError, ValueError):
         pass
-    # Try annotation-based conversion
     for t in (int, float):
         if ftype is t or (hasattr(ftype, "__args__") and t in ftype.__args__):
             try:
@@ -66,7 +88,7 @@ def _cmd_init(args: argparse.Namespace) -> None:
 def _cmd_show(args: argparse.Namespace) -> None:
     cfg = load_config()
     d = dataclasses.asdict(cfg)
-    d["auth"] = _mask_auth(cfg.auth)
+    d["voisona"]["auth"] = _mask_auth(cfg.voisona.auth)
     print(json.dumps(d, ensure_ascii=False, indent=2))
     print(f"\n# path: {config_path()}")
 
@@ -75,15 +97,16 @@ def _cmd_set(args: argparse.Namespace) -> None:
     cfg = load_config()
     key: str = args.key
     raw: str = args.value
-    if not hasattr(cfg, key):
-        print(f"Unknown key: {key!r}", file=sys.stderr)
-        sys.exit(1)
     try:
-        value = _parse_value(key, raw, cfg)
+        backend_name, field_name = _parse_key(key)
+        value = _parse_value(backend_name, field_name, raw, cfg)
     except (ValueError, KeyError) as e:
         print(f"Error: {e}", file=sys.stderr)
         sys.exit(1)
-    setattr(cfg, key, value)
+    if backend_name is None:
+        setattr(cfg, field_name, value)
+    else:
+        setattr(getattr(cfg, backend_name), field_name, value)
     save_config(cfg)
     print(f"{key} = {value!r}")
 
@@ -132,13 +155,13 @@ def _cmd_pick(args: argparse.Namespace) -> None:
         sys.exit(1)
     v = voices[choice - 1]
     if cfg.backend == "voicevox":
-        cfg.speaker_id = v.speaker_id
-        cfg.voice_name = None
-        cfg.voice_version = None
+        cfg.voicevox.speaker_id = v.speaker_id
+        cfg.voisona.voice_name = None
+        cfg.voisona.voice_version = None
     else:
-        cfg.voice_name = v.name
-        cfg.voice_version = v.version
-        cfg.speaker_id = None
+        cfg.voisona.voice_name = v.name
+        cfg.voisona.voice_version = v.version
+        cfg.voicevox.speaker_id = None
     save_config(cfg)
     print(f"Selected: {v.display_name}")
 
@@ -203,7 +226,7 @@ def _run_cli() -> None:
     sub.add_parser("show", help="Show config (password masked)")
 
     p_set = sub.add_parser("set", help="Set a config value")
-    p_set.add_argument("key")
+    p_set.add_argument("key", help="Key to set (e.g. 'backend', 'voisona.voice_name', 'voicevox.speaker_id')")
     p_set.add_argument("value")
 
     sub.add_parser("voices", help="List voices from the backend")

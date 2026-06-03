@@ -7,17 +7,27 @@ from pathlib import Path
 
 
 @dataclass
-class Config:
-    backend: str = "voisona"
+class VoisonaConfig:
     language: str = "ja_JP"
     voice_name: str | None = None
     voice_version: str | None = None
-    speaker_id: int | None = None
     auth: str | None = None
-    max_text_len: int = 500
     poll_interval: float = 0.5
     poll_timeout: float = 60.0
+
+
+@dataclass
+class VoicevoxConfig:
+    speaker_id: int | None = None
+
+
+@dataclass
+class Config:
+    backend: str = "voisona"
+    max_text_len: int = 500
     debug: bool = False
+    voisona: VoisonaConfig = field(default_factory=VoisonaConfig)
+    voicevox: VoicevoxConfig = field(default_factory=VoicevoxConfig)
 
 
 def _config_path() -> Path:
@@ -33,13 +43,46 @@ def _config_path() -> Path:
     return home_config
 
 
+_VOISONA_KEYS = {"language", "voice_name", "voice_version", "auth", "poll_interval", "poll_timeout"}
+_VOICEVOX_KEYS = {"speaker_id"}
+_FLAT_KEYS = _VOISONA_KEYS | _VOICEVOX_KEYS
+
+
+def _migrate(data: dict) -> Config:
+    voisona_data = {k: data[k] for k in _VOISONA_KEYS if k in data}
+    voicevox_data = {k: data[k] for k in _VOICEVOX_KEYS if k in data}
+    return Config(
+        backend=data.get("backend", "voisona"),
+        max_text_len=data.get("max_text_len", 500),
+        debug=data.get("debug", False),
+        voisona=VoisonaConfig(**voisona_data),
+        voicevox=VoicevoxConfig(**voicevox_data),
+    )
+
+
+def _dict_to_config(data: dict) -> Config:
+    voisona_data = data.get("voisona", {})
+    voicevox_data = data.get("voicevox", {})
+    return Config(
+        backend=data.get("backend", "voisona"),
+        max_text_len=data.get("max_text_len", 500),
+        debug=data.get("debug", False),
+        voisona=VoisonaConfig(**{k: v for k, v in voisona_data.items() if k in VoisonaConfig.__dataclass_fields__}),
+        voicevox=VoicevoxConfig(**{k: v for k, v in voicevox_data.items() if k in VoicevoxConfig.__dataclass_fields__}),
+    )
+
+
 def load_config() -> Config:
     path = _config_path()
     if not path.exists():
         return Config()
     with path.open(encoding="utf-8") as f:
         data = json.load(f)
-    return Config(**{k: v for k, v in data.items() if k in Config.__dataclass_fields__})
+    if any(k in data for k in _FLAT_KEYS):
+        cfg = _migrate(data)
+        save_config(cfg)
+        return cfg
+    return _dict_to_config(data)
 
 
 def save_config(cfg: Config) -> None:

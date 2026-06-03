@@ -4,6 +4,7 @@ import json
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 
 import requests
 
@@ -13,6 +14,15 @@ from .base import VoiceInfo
 
 _BASE = "http://localhost:50021"
 _CHUNK_MAX = 1000
+
+
+def _player_exe() -> str:
+    # Use pythonw.exe on Windows — GUI subsystem, never allocates a console window.
+    if sys.platform == "win32":
+        pythonw = Path(sys.executable).parent / "pythonw.exe"
+        if pythonw.exists():
+            return str(pythonw)
+    return sys.executable
 
 # デタッチプロセス内で実行する合成・再生スクリプト
 _PLAYER_SCRIPT = """\
@@ -68,12 +78,14 @@ class VoicevoxBackend:
             stderr=subprocess.DEVNULL,
         )
         if sys.platform == "win32":
-            kwargs["creationflags"] = subprocess.DETACHED_PROCESS | subprocess.CREATE_NO_WINDOW
+            # CREATE_NO_WINDOW is ignored when combined with DETACHED_PROCESS (Windows API limitation).
+            # Use CREATE_NEW_PROCESS_GROUP for signal isolation instead.
+            kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP
         else:
             kwargs["start_new_session"] = True
         subprocess.Popen(
-            [sys.executable, "-c", _PLAYER_SCRIPT,
-             json.dumps(chunks), str(self._cfg.speaker_id)],
+            [_player_exe(), "-c", _PLAYER_SCRIPT,
+             json.dumps(chunks), str(self._cfg.voicevox.speaker_id)],
             **kwargs,
         )
 
