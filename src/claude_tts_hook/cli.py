@@ -4,10 +4,15 @@ import argparse
 import dataclasses
 import json
 import sys
+from pathlib import Path
 from typing import Any
 
 from .backends import get_backend
 from .config import Config, config_path, load_config, save_config
+
+
+def _claude_settings_path() -> Path:
+    return Path.home() / ".claude" / "settings.json"
 
 
 def _mask_auth(auth: str | None) -> str | None:
@@ -136,6 +141,56 @@ def _cmd_pick(args: argparse.Namespace) -> None:
     print(f"Selected: {v.display_name}")
 
 
+def _cmd_register(args: argparse.Namespace) -> None:
+    path = _claude_settings_path()
+    settings: dict = {}
+    if path.exists():
+        with path.open(encoding="utf-8") as f:
+            settings = json.load(f)
+
+    hooks = settings.setdefault("hooks", {})
+    entries: list = hooks.setdefault("MessageDisplay", [])
+
+    command: str = args.command
+    for entry in entries:
+        for h in entry.get("hooks", []):
+            if h.get("command") == command:
+                print("Already registered.")
+                return
+
+    entries.append({"matcher": "", "hooks": [{"type": "command", "command": command}]})
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", encoding="utf-8") as f:
+        json.dump(settings, f, ensure_ascii=False, indent=2)
+    print(f"Registered: {command}")
+
+
+def _cmd_unregister(args: argparse.Namespace) -> None:
+    path = _claude_settings_path()
+    if not path.exists():
+        print("Not registered.")
+        return
+
+    with path.open(encoding="utf-8") as f:
+        settings = json.load(f)
+
+    command: str = args.command
+    entries: list = settings.get("hooks", {}).get("MessageDisplay", [])
+    before = len(entries)
+    filtered = [
+        e for e in entries
+        if not any(h.get("command") == command for h in e.get("hooks", []))
+    ]
+    if len(filtered) == before:
+        print("Not registered.")
+        return
+
+    settings["hooks"]["MessageDisplay"] = filtered
+    with path.open("w", encoding="utf-8") as f:
+        json.dump(settings, f, ensure_ascii=False, indent=2)
+    print(f"Unregistered: {command}")
+
+
 def _run_cli() -> None:
     parser = argparse.ArgumentParser(prog="claude-tts-hook")
     sub = parser.add_subparsers(dest="cmd")
@@ -152,6 +207,20 @@ def _run_cli() -> None:
     sub.add_parser("voices", help="List voices from the backend")
     sub.add_parser("pick", help="Interactive voice picker")
 
+    p_reg = sub.add_parser("register", help="Register as Claude Code hook")
+    p_reg.add_argument(
+        "--command",
+        default="uvx claude-tts-hook",
+        help="Hook command string (default: uvx claude-tts-hook)",
+    )
+
+    p_unreg = sub.add_parser("unregister", help="Remove Claude Code hook registration")
+    p_unreg.add_argument(
+        "--command",
+        default="uvx claude-tts-hook",
+        help="Hook command string to remove (default: uvx claude-tts-hook)",
+    )
+
     args = parser.parse_args()
     if args.cmd is None:
         parser.print_help()
@@ -163,5 +232,7 @@ def _run_cli() -> None:
         "set": _cmd_set,
         "voices": _cmd_voices,
         "pick": _cmd_pick,
+        "register": _cmd_register,
+        "unregister": _cmd_unregister,
     }
     dispatch[args.cmd](args)
