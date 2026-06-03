@@ -1,8 +1,9 @@
 [project]
 name = "claude-tts-hook"
 version = "0.3.0"
-description = "Add your description here"
+description = "Claude Code hook that reads assistant messages aloud via a local TTS engine"
 readme = "README.md"
+license = { file = "LICENSE" }
 authors = [
     { name = "tanaka hideyuki", email = "thdyk.4.11@gmail.com" }
 ]
