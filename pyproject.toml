@@ -1,0 +1,17 @@
+[project]
+name = "claude-tts-hook"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "tanaka hideyuki", email = "thdyk.4.11@gmail.com" }
+]
+requires-python = ">=3.10.6"
+dependencies = []
+
+[project.scripts]
+claude-tts-hook = "claude_tts_hook:main"
+
+[build-system]
+requires = ["uv_build>=0.9.18,<0.10.0"]
+build-backend = "uv_build"
