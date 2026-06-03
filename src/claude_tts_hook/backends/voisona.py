@@ -76,17 +76,38 @@ class VoisonaBackend:
     def list_voices(self) -> list[VoiceInfo]:
         r = self._session.get(f"{_BASE}/voices", timeout=10)
         r.raise_for_status()
-        voices = r.json()
+        data = r.json()
+        if self._cfg.debug:
+            print(f"[tts-hook debug] voices raw: {data!r}", file=sys.stderr)
+        if isinstance(data, dict):
+            for val in data.values():
+                if isinstance(val, list):
+                    data = val
+                    break
+            else:
+                data = []
         result = []
-        for v in voices:
-            name = v.get("name", "")
-            display_name = v.get("display_name", name)
-            langs = v.get("languages", [self._cfg.language])
-            version = v.get("version", "")
-            result.append(VoiceInfo(
-                name=name,
-                display_name=display_name,
-                languages=langs if isinstance(langs, list) else [langs],
-                version=version,
-            ))
+        for v in data:
+            if isinstance(v, str):
+                result.append(VoiceInfo(
+                    name=v,
+                    display_name=v,
+                    languages=[self._cfg.language],
+                    version="",
+                ))
+            else:
+                name = v.get("voice_name", v.get("name", ""))
+                version = v.get("voice_version", v.get("version", ""))
+                langs = v.get("languages", [self._cfg.language])
+                display_names: list = v.get("display_names", [])
+                display_name = next(
+                    (dn.get("name", "") for dn in display_names if dn.get("language") == self._cfg.language),
+                    display_names[0].get("name", name) if display_names else v.get("display_name", name),
+                )
+                result.append(VoiceInfo(
+                    name=name,
+                    display_name=display_name,
+                    languages=langs if isinstance(langs, list) else [langs],
+                    version=version,
+                ))
         return result

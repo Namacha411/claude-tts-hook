@@ -99,10 +99,11 @@ def _cmd_voices(args: argparse.Namespace) -> None:
     if not voices:
         print("No voices found.")
         return
-    for i, v in enumerate(voices):
+    for i, v in enumerate(voices, 1):
         langs = ", ".join(v.languages)
-        sid = f" [id={v.speaker_id}]" if v.speaker_id is not None else ""
-        print(f"{i:3}. {v.display_name} (v{v.version}, {langs}){sid}")
+        ver = f"  v{v.version}" if v.version else ""
+        sid = f"  [id={v.speaker_id}]" if v.speaker_id is not None else ""
+        print(f"{i:3}. {v.display_name}{ver}  [{langs}]{sid}")
 
 
 def _cmd_pick(args: argparse.Namespace) -> None:
@@ -116,19 +117,20 @@ def _cmd_pick(args: argparse.Namespace) -> None:
     if not voices:
         print("No voices found.")
         return
-    for i, v in enumerate(voices):
+    for i, v in enumerate(voices, 1):
         langs = ", ".join(v.languages)
-        sid = f" [id={v.speaker_id}]" if v.speaker_id is not None else ""
-        print(f"{i:3}. {v.display_name} (v{v.version}, {langs}){sid}")
+        ver = f"  v{v.version}" if v.version else ""
+        sid = f"  [id={v.speaker_id}]" if v.speaker_id is not None else ""
+        print(f"{i:3}. {v.display_name}{ver}  [{langs}]{sid}")
     try:
         choice = int(input("\nEnter number: "))
     except (ValueError, EOFError):
         print("Cancelled.", file=sys.stderr)
         sys.exit(1)
-    if choice < 0 or choice >= len(voices):
+    if choice < 1 or choice > len(voices):
         print("Out of range.", file=sys.stderr)
         sys.exit(1)
-    v = voices[choice]
+    v = voices[choice - 1]
     if cfg.backend == "voicevox":
         cfg.speaker_id = v.speaker_id
         cfg.voice_name = None

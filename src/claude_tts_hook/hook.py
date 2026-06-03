@@ -41,14 +41,45 @@ def _write_debug_log(data: dict[str, Any]) -> None:
     log_dir = Path.home() / ".cache" / "claude-tts-hook"
     log_dir.mkdir(parents=True, exist_ok=True)
     entry = f"[{datetime.now().isoformat()}] {json.dumps(data, ensure_ascii=False)[:800]}\n"
-    with (log_dir / "debug.log").open("a", encoding="utf-8") as f:
+    with (log_dir / "debug.log").open("a", encoding="utf-8", errors="replace") as f:
         f.write(entry)
+
+
+def _handle_delta(data: dict[str, Any], cfg: Config) -> None:
+    delta: str = data.get("delta", "")
+    message_id: str = data.get("message_id", "")
+    final: bool = data.get("final", False)
+
+    if not message_id:
+        return
+
+    cache_dir = Path.home() / ".cache" / "claude-tts-hook"
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    tmp = cache_dir / f"{message_id}.tmp"
+
+    if delta:
+        with tmp.open("a", encoding="utf-8") as f:
+            f.write(delta)
+
+    if final and tmp.exists():
+        full_text = tmp.read_text(encoding="utf-8")
+        tmp.unlink()
+        if full_text.strip():
+            backend = get_backend(cfg)
+            try:
+                _write_debug_log({"event": "speak_start", "backend": cfg.backend, "text_len": len(full_text)})
+                backend.speak(full_text)
+                _write_debug_log({"event": "speak_done"})
+            except Exception as e:
+                _write_debug_log({"event": "speak_error", "error": str(e), "type": type(e).__name__})
+                print(f"claude-tts-hook error: {e}", file=sys.stderr)
 
 
 def _run_hook() -> None:
     try:
-        data = json.load(sys.stdin)
-    except json.JSONDecodeError:
+        raw = sys.stdin.buffer.read()
+        data = json.loads(raw.decode("utf-8"))
+    except (json.JSONDecodeError, UnicodeDecodeError):
         return
 
     cfg = load_config()
@@ -56,6 +87,11 @@ def _run_hook() -> None:
     if cfg.debug:
         _write_debug_log(data)
 
+    if "delta" in data:
+        _handle_delta(data, cfg)
+        return
+
+    # Legacy role/content format
     role, text = _extract_role_and_text(data)
     if role and role != "assistant":
         return

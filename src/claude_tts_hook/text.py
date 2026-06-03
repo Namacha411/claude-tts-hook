@@ -3,7 +3,8 @@ from __future__ import annotations
 import re
 
 
-_CODE_BLOCK = re.compile(r"```[\s\S]*?```|`[^`\n]+`")
+_CODE_BLOCK = re.compile(r"```[\s\S]*?```")
+_INLINE_CODE = re.compile(r"`([^`\n]+)`")
 _HEADING = re.compile(r"^#{1,6}\s+", re.MULTILINE)
 _LINK = re.compile(r"\[([^\]]+)\]\([^)]+\)")
 _IMAGE = re.compile(r"!\[([^\]]*)\]\([^)]+\)")
@@ -11,6 +12,14 @@ _BOLD_ITALIC = re.compile(r"\*{1,3}([^*\n]+)\*{1,3}|_{1,3}([^_\n]+)_{1,3}")
 _HORIZONTAL_RULE = re.compile(r"^[-*_]{3,}\s*$", re.MULTILINE)
 _HTML_TAG = re.compile(r"<[^>]+>")
 _EXCESS_BLANK = re.compile(r"\n{3,}")
+# 絵文字・記号 (BMP Misc Symbols, Arrows, Variation Selectors, ZWJ, 補助多言語面)
+_EMOJI = re.compile(
+    "[☀-➿"       # Miscellaneous Symbols / Dingbats
+    "⬀-⯿"        # Miscellaneous Symbols and Arrows
+    "︀-️"        # Variation Selectors
+    "‍"               # Zero Width Joiner
+    "\U00010000-\U0010FFFF]+"  # 補助多言語面
+)
 
 # camelCase / PascalCase → spaced words
 _CAMEL = re.compile(r"([a-z])([A-Z])")
@@ -24,11 +33,13 @@ _SENT_SPLIT_FALLBACK = re.compile(r"(?<=[.!?])\s+")
 def clean_text(text: str) -> str:
     text = _IMAGE.sub(r"\1", text)
     text = _CODE_BLOCK.sub(" コード ", text)
+    text = _INLINE_CODE.sub(r"\1", text)
     text = _LINK.sub(r"\1", text)
     text = _HEADING.sub("", text)
     text = _BOLD_ITALIC.sub(lambda m: m.group(1) or m.group(2), text)
     text = _HORIZONTAL_RULE.sub("", text)
     text = _HTML_TAG.sub("", text)
+    text = _EMOJI.sub("", text)
     text = _EXCESS_BLANK.sub("\n\n", text)
     return text.strip()
 
