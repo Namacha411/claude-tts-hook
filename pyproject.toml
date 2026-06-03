@@ -1,11 +1,20 @@
 [project]
 name = "claude-tts-hook"
-version = "0.3.0"
+version = "0.3.1"
 description = "Claude Code hook that reads assistant messages aloud via a local TTS engine"
 readme = "README.md"
 license = { file = "LICENSE" }
 authors = [
     { name = "tanaka hideyuki", email = "thdyk.4.11@gmail.com" }
+]
+keywords = ["claude-code", "tts", "hook", "voicevox", "voisona"]
+classifiers = [
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Operating System :: OS Independent",
+    "Environment :: Console",
+    "Topic :: Multimedia :: Sound/Audio :: Speech",
 ]
 requires-python = ">=3.12"
 dependencies = [
@@ -13,6 +22,11 @@ dependencies = [
     "fugashi[unidic-lite]",
     "e2k>=0.1",
 ]
+
+[project.urls]
+Homepage = "https://github.com/Namacha411/claude-tts-hook"
+Repository = "https://github.com/Namacha411/claude-tts-hook"
+Issues = "https://github.com/Namacha411/claude-tts-hook/issues"
 
 [project.scripts]
 claude-tts-hook = "claude_tts_hook:main"
