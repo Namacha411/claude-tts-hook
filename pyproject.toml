@@ -7,7 +7,10 @@ authors = [
     { name = "tanaka hideyuki", email = "thdyk.4.11@gmail.com" }
 ]
 requires-python = ">=3.10.6"
-dependencies = []
+dependencies = [
+    "requests>=2.31",
+    "fugashi[unidic-lite]",
+]
 
 [project.scripts]
 claude-tts-hook = "claude_tts_hook:main"

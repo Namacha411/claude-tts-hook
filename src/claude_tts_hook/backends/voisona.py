@@ -1,0 +1,82 @@
+from __future__ import annotations
+
+import time
+from base64 import b64encode
+
+import requests
+
+from ..config import Config
+from ..text import clean_text, romanize_english, split_chunks
+from .base import VoiceInfo
+
+_BASE = "http://localhost:32766/api/talk/v1"
+
+
+class VoisonaBackend:
+    def __init__(self, cfg: Config) -> None:
+        self._cfg = cfg
+        self._session = requests.Session()
+        if cfg.auth:
+            user, _, password = cfg.auth.partition(":")
+            self._session.auth = (user, password)
+
+    def _post_synthesis(self, text: str) -> str:
+        body: dict = {
+            "force_enqueue": True,
+            "language": self._cfg.language,
+            "text": text,
+            "destination": "audio_device",
+        }
+        if self._cfg.voice_name:
+            body["voice_name"] = self._cfg.voice_name
+        if self._cfg.voice_version:
+            body["voice_version"] = self._cfg.voice_version
+        r = self._session.post(f"{_BASE}/speech-syntheses", json=body, timeout=10)
+        r.raise_for_status()
+        data = r.json()
+        # フィールド名を候補順に探す
+        for key in ("uuid", "id", "request_id"):
+            if key in data:
+                return data[key]
+        raise RuntimeError(f"UUID field not found in response: {data}")
+
+    def _wait(self, uuid: str) -> None:
+        cfg = self._cfg
+        deadline = time.monotonic() + cfg.poll_timeout
+        while time.monotonic() < deadline:
+            r = self._session.get(f"{_BASE}/speech-syntheses/{uuid}", timeout=10)
+            r.raise_for_status()
+            state = r.json().get("state", "")
+            if state == "succeeded":
+                return
+            if state == "failed":
+                raise RuntimeError(f"VoiSona synthesis failed for uuid={uuid}")
+            time.sleep(cfg.poll_interval)
+        raise TimeoutError(f"VoiSona synthesis timed out after {cfg.poll_timeout}s")
+
+    def speak(self, text: str) -> None:
+        text = romanize_english(clean_text(text))
+        chunks = split_chunks(text, self._cfg.max_text_len)
+        for chunk in chunks:
+            if not chunk.strip():
+                continue
+            uuid = self._post_synthesis(chunk)
+            self._wait(uuid)
+
+    def list_voices(self) -> list[VoiceInfo]:
+        r = self._session.get(f"{_BASE}/voices", timeout=10)
+        r.raise_for_status()
+        voices = r.json()
+        result = []
+        for v in voices:
+            name = v.get("name", "")
+            display_name = v.get("display_name", name)
+            langs = v.get("languages", [self._cfg.language])
+            version = v.get("version", "")
+            result.append(VoiceInfo(
+                name=name,
+                display_name=display_name,
+                languages=langs if isinstance(langs, list) else [langs],
+                version=version,
+            ))
+        return result

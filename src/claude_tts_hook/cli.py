@@ -1,0 +1,167 @@
+from __future__ import annotations
+
+import argparse
+import dataclasses
+import json
+import sys
+from typing import Any
+
+from .backends import get_backend
+from .config import Config, config_path, load_config, save_config
+
+
+def _mask_auth(auth: str | None) -> str | None:
+    if not auth:
+        return auth
+    user, _, _ = auth.partition(":")
+    return f"{user}:***"
+
+
+def _parse_value(key: str, raw: str, cfg: Config) -> Any:
+    if raw.lower() in ("null", "none"):
+        return None
+    field = Config.__dataclass_fields__.get(key)
+    if field is None:
+        raise KeyError(f"Unknown config key: {key!r}")
+    origin = field.default
+    ftype = field.type
+    # Resolve string annotations
+    if isinstance(ftype, str):
+        ftype = eval(ftype, {"str": str, "int": int, "float": float, "bool": bool, "None": type(None)})
+    # Determine target type from default or annotation
+    if isinstance(origin, bool) or raw.lower() in ("true", "false"):
+        return raw.lower() == "true"
+    try:
+        current = getattr(cfg, key)
+        if isinstance(current, int) and not isinstance(current, bool):
+            return int(raw)
+        if isinstance(current, float):
+            return float(raw)
+    except (TypeError, ValueError):
+        pass
+    # Try annotation-based conversion
+    for t in (int, float):
+        if ftype is t or (hasattr(ftype, "__args__") and t in ftype.__args__):
+            try:
+                return t(raw)
+            except ValueError:
+                pass
+    return raw
+
+
+def _cmd_init(args: argparse.Namespace) -> None:
+    path = config_path()
+    if path.exists() and not args.force:
+        print(f"Config already exists at {path}. Use --force to overwrite.")
+        sys.exit(1)
+    save_config(Config())
+    print(f"Config created: {path}")
+
+
+def _cmd_show(args: argparse.Namespace) -> None:
+    cfg = load_config()
+    d = dataclasses.asdict(cfg)
+    d["auth"] = _mask_auth(cfg.auth)
+    print(json.dumps(d, ensure_ascii=False, indent=2))
+    print(f"\n# path: {config_path()}")
+
+
+def _cmd_set(args: argparse.Namespace) -> None:
+    cfg = load_config()
+    key: str = args.key
+    raw: str = args.value
+    if not hasattr(cfg, key):
+        print(f"Unknown key: {key!r}", file=sys.stderr)
+        sys.exit(1)
+    try:
+        value = _parse_value(key, raw, cfg)
+    except (ValueError, KeyError) as e:
+        print(f"Error: {e}", file=sys.stderr)
+        sys.exit(1)
+    setattr(cfg, key, value)
+    save_config(cfg)
+    print(f"{key} = {value!r}")
+
+
+def _cmd_voices(args: argparse.Namespace) -> None:
+    cfg = load_config()
+    backend = get_backend(cfg)
+    try:
+        voices = backend.list_voices()
+    except Exception as e:
+        print(f"Error listing voices: {e}", file=sys.stderr)
+        sys.exit(1)
+    if not voices:
+        print("No voices found.")
+        return
+    for i, v in enumerate(voices):
+        langs = ", ".join(v.languages)
+        sid = f" [id={v.speaker_id}]" if v.speaker_id is not None else ""
+        print(f"{i:3}. {v.display_name} (v{v.version}, {langs}){sid}")
+
+
+def _cmd_pick(args: argparse.Namespace) -> None:
+    cfg = load_config()
+    backend = get_backend(cfg)
+    try:
+        voices = backend.list_voices()
+    except Exception as e:
+        print(f"Error listing voices: {e}", file=sys.stderr)
+        sys.exit(1)
+    if not voices:
+        print("No voices found.")
+        return
+    for i, v in enumerate(voices):
+        langs = ", ".join(v.languages)
+        sid = f" [id={v.speaker_id}]" if v.speaker_id is not None else ""
+        print(f"{i:3}. {v.display_name} (v{v.version}, {langs}){sid}")
+    try:
+        choice = int(input("\nEnter number: "))
+    except (ValueError, EOFError):
+        print("Cancelled.", file=sys.stderr)
+        sys.exit(1)
+    if choice < 0 or choice >= len(voices):
+        print("Out of range.", file=sys.stderr)
+        sys.exit(1)
+    v = voices[choice]
+    if cfg.backend == "voicevox":
+        cfg.speaker_id = v.speaker_id
+        cfg.voice_name = None
+        cfg.voice_version = None
+    else:
+        cfg.voice_name = v.name
+        cfg.voice_version = v.version
+        cfg.speaker_id = None
+    save_config(cfg)
+    print(f"Selected: {v.display_name}")
+
+
+def _run_cli() -> None:
+    parser = argparse.ArgumentParser(prog="claude-tts-hook")
+    sub = parser.add_subparsers(dest="cmd")
+
+    p_init = sub.add_parser("init", help="Create default config")
+    p_init.add_argument("--force", action="store_true", help="Overwrite existing config")
+
+    sub.add_parser("show", help="Show config (password masked)")
+
+    p_set = sub.add_parser("set", help="Set a config value")
+    p_set.add_argument("key")
+    p_set.add_argument("value")
+
+    sub.add_parser("voices", help="List voices from the backend")
+    sub.add_parser("pick", help="Interactive voice picker")
+
+    args = parser.parse_args()
+    if args.cmd is None:
+        parser.print_help()
+        sys.exit(0)
+
+    dispatch = {
+        "init": _cmd_init,
+        "show": _cmd_show,
+        "set": _cmd_set,
+        "voices": _cmd_voices,
+        "pick": _cmd_pick,
+    }
+    dispatch[args.cmd](args)
