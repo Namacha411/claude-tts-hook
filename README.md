@@ -37,18 +37,24 @@ uvx claude-tts-hook --help
 uvx claude-tts-hook init
 ```
 
-This creates `~/.config/claude-tts-hook/config.json`. Edit it to set your backend and credentials:
+This creates `~/.config/claude-tts-hook/config.json` (Windows: `%APPDATA%/claude-tts-hook/config.json`). Edit it to set your backend and credentials:
 
 ```json
 {
   "backend": "voisona",
-  "language": "ja_JP",
-  "voice_name": null,
-  "voice_version": null,
-  "auth": "username:password",
   "max_text_len": 500,
-  "poll_interval": 0.5,
-  "poll_timeout": 60.0
+  "debug": false,
+  "voisona": {
+    "language": "ja_JP",
+    "voice_name": null,
+    "voice_version": null,
+    "auth": "username:password",
+    "poll_interval": 0.5,
+    "poll_timeout": 60.0
+  },
+  "voicevox": {
+    "speaker_id": null
+  }
 }
 ```
 
@@ -60,7 +66,11 @@ uvx claude-tts-hook pick
 
 ### 3. Register as a Claude Code hook
 
-Add to `~/.claude/settings.json`:
+```sh
+uvx claude-tts-hook register
+```
+
+Or add manually to `~/.claude/settings.json`:
 
 ```json
 {
@@ -78,11 +88,29 @@ Add to `~/.claude/settings.json`:
 ## CLI
 
 ```sh
-claude-tts-hook init          # create default config
-claude-tts-hook show          # show config (password masked)
-claude-tts-hook set KEY VALUE # update a config value
-claude-tts-hook voices        # list voices from the API
-claude-tts-hook pick          # interactive voice picker
+claude-tts-hook init [--force]          # create default config
+claude-tts-hook show                    # show config (password masked)
+claude-tts-hook set KEY VALUE           # update a config value
+claude-tts-hook voices                  # list voices from the API
+claude-tts-hook pick                    # interactive voice picker
+claude-tts-hook register [--command …] # register as Claude Code hook
+claude-tts-hook unregister [--command …] # remove hook registration
+```
+
+### Setting config values
+
+Top-level keys (`backend`, `max_text_len`, `debug`) are set directly:
+
+```sh
+claude-tts-hook set backend voicevox
+claude-tts-hook set debug true
+```
+
+Backend-specific keys use `backend.field` notation:
+
+```sh
+claude-tts-hook set voisona.auth "user:pass"
+claude-tts-hook set voicevox.speaker_id 1
 ```
 
 ## License
