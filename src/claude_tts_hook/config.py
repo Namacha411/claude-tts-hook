@@ -17,6 +17,7 @@ class Config:
     max_text_len: int = 500
     poll_interval: float = 0.5
     poll_timeout: float = 60.0
+    debug: bool = False
 
 
 def _config_path() -> Path:

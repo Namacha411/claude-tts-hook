@@ -6,10 +6,11 @@ readme = "README.md"
 authors = [
     { name = "tanaka hideyuki", email = "thdyk.4.11@gmail.com" }
 ]
-requires-python = ">=3.10.6"
+requires-python = ">=3.12"
 dependencies = [
     "requests>=2.31",
     "fugashi[unidic-lite]",
+    "e2k>=0.1",
 ]
 
 [project.scripts]

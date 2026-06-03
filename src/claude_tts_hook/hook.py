@@ -2,25 +2,47 @@ from __future__ import annotations
 
 import json
 import sys
+from datetime import datetime
+from pathlib import Path
+from typing import Any
 
 from .backends import get_backend
-from .config import load_config
+from .config import Config, load_config
 
 
-def _extract_text(data: dict) -> str:
-    # "message" field: string or list of content blocks
-    msg = data.get("message") or data.get("content") or data.get("text") or ""
-    if isinstance(msg, str):
-        return msg
-    if isinstance(msg, list):
-        parts = []
-        for block in msg:
-            if isinstance(block, dict) and block.get("type") == "text":
-                parts.append(block.get("text", ""))
-            elif isinstance(block, str):
-                parts.append(block)
-        return " ".join(parts)
-    return str(msg)
+def _parse_content(raw: Any) -> str:
+    if isinstance(raw, str):
+        return raw
+    if isinstance(raw, list):
+        parts = [
+            b["text"]
+            for b in raw
+            if isinstance(b, dict) and b.get("type") == "text"
+        ]
+        return "\n".join(parts)
+    return str(raw) if raw else ""
+
+
+def _extract_role_and_text(data: dict[str, Any]) -> tuple[str, str]:
+    # パターン1: フラット構造 {"role": "assistant", "content": [...], ...}
+    role = data.get("role", "")
+    raw = data.get("content") or data.get("message") or data.get("text") or ""
+
+    # パターン2: ネスト構造 {"message": {"role": "assistant", "content": [...]}, ...}
+    if not role and isinstance(data.get("message"), dict):
+        nested: dict[str, Any] = data["message"]
+        role = nested.get("role", "")
+        raw = nested.get("content") or nested.get("text") or raw
+
+    return role, _parse_content(raw)
+
+
+def _write_debug_log(data: dict[str, Any]) -> None:
+    log_dir = Path.home() / ".cache" / "claude-tts-hook"
+    log_dir.mkdir(parents=True, exist_ok=True)
+    entry = f"[{datetime.now().isoformat()}] {json.dumps(data, ensure_ascii=False)[:800]}\n"
+    with (log_dir / "debug.log").open("a", encoding="utf-8") as f:
+        f.write(entry)
 
 
 def _run_hook() -> None:
@@ -29,15 +51,17 @@ def _run_hook() -> None:
     except json.JSONDecodeError:
         return
 
-    role = data.get("role", "")
+    cfg = load_config()
+
+    if cfg.debug:
+        _write_debug_log(data)
+
+    role, text = _extract_role_and_text(data)
     if role and role != "assistant":
         return
-
-    text = _extract_text(data)
     if not text.strip():
         return
 
-    cfg = load_config()
     backend = get_backend(cfg)
     try:
         backend.speak(text)

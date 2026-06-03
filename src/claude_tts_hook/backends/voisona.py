@@ -1,15 +1,24 @@
 from __future__ import annotations
 
+import sys
 import time
-from base64 import b64encode
+from typing import Final
 
 import requests
 
 from ..config import Config
+from ..katakana import to_katakana
 from ..text import clean_text, romanize_english, split_chunks
 from .base import VoiceInfo
 
-_BASE = "http://localhost:32766/api/talk/v1"
+_BASE: Final = "http://localhost:32766/api/talk/v1"
+
+_SUCCESS_STATES: Final = frozenset(
+    {"succeeded", "success", "complete", "completed", "done", "finished"}
+)
+_FAILURE_STATES: Final = frozenset(
+    {"failed", "error", "cancelled", "canceled"}
+)
 
 
 class VoisonaBackend:
@@ -34,8 +43,7 @@ class VoisonaBackend:
         r = self._session.post(f"{_BASE}/speech-syntheses", json=body, timeout=10)
         r.raise_for_status()
         data = r.json()
-        # フィールド名を候補順に探す
-        for key in ("uuid", "id", "request_id"):
+        for key in ("uuid", "id", "request_id", "synthesis_id", "task_id"):
             if key in data:
                 return data[key]
         raise RuntimeError(f"UUID field not found in response: {data}")
@@ -47,15 +55,17 @@ class VoisonaBackend:
             r = self._session.get(f"{_BASE}/speech-syntheses/{uuid}", timeout=10)
             r.raise_for_status()
             state = r.json().get("state", "")
-            if state == "succeeded":
+            if cfg.debug:
+                print(f"[tts-hook debug] uuid={uuid} state={state!r}", file=sys.stderr)
+            if state in _SUCCESS_STATES:
                 return
-            if state == "failed":
-                raise RuntimeError(f"VoiSona synthesis failed for uuid={uuid}")
+            if state in _FAILURE_STATES:
+                raise RuntimeError(f"VoiSona synthesis failed: state={state!r}, uuid={uuid}")
             time.sleep(cfg.poll_interval)
         raise TimeoutError(f"VoiSona synthesis timed out after {cfg.poll_timeout}s")
 
     def speak(self, text: str) -> None:
-        text = romanize_english(clean_text(text))
+        text = to_katakana(romanize_english(clean_text(text)))
         chunks = split_chunks(text, self._cfg.max_text_len)
         for chunk in chunks:
             if not chunk.strip():
