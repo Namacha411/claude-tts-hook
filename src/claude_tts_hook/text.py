@@ -12,14 +12,15 @@ _BOLD_ITALIC = re.compile(r"\*{1,3}([^*\n]+)\*{1,3}|_{1,3}([^_\n]+)_{1,3}")
 _HORIZONTAL_RULE = re.compile(r"^[-*_]{3,}\s*$", re.MULTILINE)
 _HTML_TAG = re.compile(r"<[^>]+>")
 _EXCESS_BLANK = re.compile(r"\n{3,}")
-# 絵文字・記号 (BMP Misc Symbols, Arrows, Variation Selectors, ZWJ, 補助多言語面)
+# 絵文字・記号 (U+2000-U+2BFF を一範囲でカバー: 矢印・数学記号・ボックス描画・各種記号含む)
 _EMOJI = re.compile(
-    "[☀-➿"       # Miscellaneous Symbols / Dingbats
-    "⬀-⯿"        # Miscellaneous Symbols and Arrows
-    "︀-️"        # Variation Selectors
-    "‍"               # Zero Width Joiner
+    "[ -⯿"         # General Punctuation ... Misc Symbols & Arrows
+    "︀-️"          # Variation Selectors
+    "‍"                 # Zero Width Joiner
     "\U00010000-\U0010FFFF]+"  # 補助多言語面
 )
+# en-dash (–) / em-dash (—) は削除すると前後の単語がつながるため空白へ変換
+_DASH = re.compile(r"[–—]")
 
 # camelCase / PascalCase → spaced words
 _CAMEL = re.compile(r"([a-z])([A-Z])")
@@ -39,6 +40,7 @@ def clean_text(text: str) -> str:
     text = _BOLD_ITALIC.sub(lambda m: m.group(1) or m.group(2), text)
     text = _HORIZONTAL_RULE.sub("", text)
     text = _HTML_TAG.sub("", text)
+    text = _DASH.sub(" ", text)
     text = _EMOJI.sub("", text)
     text = _EXCESS_BLANK.sub("\n\n", text)
     return text.strip()
