@@ -26,6 +26,7 @@ class Config:
     backend: str = "voisona"
     max_text_len: int = 500
     debug: bool = False
+    enabled: bool = True
     voisona: VoisonaConfig = field(default_factory=VoisonaConfig)
     voicevox: VoicevoxConfig = field(default_factory=VoicevoxConfig)
 
@@ -55,6 +56,7 @@ def _migrate(data: dict) -> Config:
         backend=data.get("backend", "voisona"),
         max_text_len=data.get("max_text_len", 500),
         debug=data.get("debug", False),
+        enabled=data.get("enabled", True),
         voisona=VoisonaConfig(**voisona_data),
         voicevox=VoicevoxConfig(**voicevox_data),
     )
@@ -67,6 +69,7 @@ def _dict_to_config(data: dict) -> Config:
         backend=data.get("backend", "voisona"),
         max_text_len=data.get("max_text_len", 500),
         debug=data.get("debug", False),
+        enabled=data.get("enabled", True),
         voisona=VoisonaConfig(**{k: v for k, v in voisona_data.items() if k in VoisonaConfig.__dataclass_fields__}),
         voicevox=VoicevoxConfig(**{k: v for k, v in voicevox_data.items() if k in VoicevoxConfig.__dataclass_fields__}),
     )

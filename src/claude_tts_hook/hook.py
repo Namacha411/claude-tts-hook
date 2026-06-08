@@ -65,7 +65,12 @@ def _handle_delta(data: dict[str, Any], cfg: Config) -> None:
         full_text = tmp.read_text(encoding="utf-8")
         tmp.unlink()
         if full_text.strip():
-            backend = get_backend(cfg)
+            try:
+                backend = get_backend(cfg)
+            except Exception as e:
+                _write_debug_log({"event": "backend_error", "error": str(e)})
+                print(f"claude-tts-hook error: {e}", file=sys.stderr)
+                return
             try:
                 _write_debug_log({"event": "speak_start", "backend": cfg.backend, "text_len": len(full_text)})
                 backend.speak(full_text)
@@ -84,6 +89,9 @@ def _run_hook() -> None:
 
     cfg = load_config()
 
+    if not cfg.enabled:
+        return
+
     if cfg.debug:
         _write_debug_log(data)
 
@@ -98,7 +106,12 @@ def _run_hook() -> None:
     if not text.strip():
         return
 
-    backend = get_backend(cfg)
+    try:
+        backend = get_backend(cfg)
+    except Exception as e:
+        _write_debug_log({"event": "backend_error", "error": str(e)})
+        print(f"claude-tts-hook error: {e}", file=sys.stderr)
+        return
     try:
         backend.speak(text)
     except Exception as e:

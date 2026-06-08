@@ -111,9 +111,27 @@ def _cmd_set(args: argparse.Namespace) -> None:
     print(f"{key} = {value!r}")
 
 
+def _cmd_enable(args: argparse.Namespace) -> None:
+    cfg = load_config()
+    cfg.enabled = True
+    save_config(cfg)
+    print("TTS reading enabled.")
+
+
+def _cmd_disable(args: argparse.Namespace) -> None:
+    cfg = load_config()
+    cfg.enabled = False
+    save_config(cfg)
+    print("TTS reading disabled.")
+
+
 def _cmd_voices(args: argparse.Namespace) -> None:
     cfg = load_config()
-    backend = get_backend(cfg)
+    try:
+        backend = get_backend(cfg)
+    except Exception as e:
+        print(f"Error: {e}", file=sys.stderr)
+        sys.exit(1)
     try:
         voices = backend.list_voices()
     except Exception as e:
@@ -131,7 +149,11 @@ def _cmd_voices(args: argparse.Namespace) -> None:
 
 def _cmd_pick(args: argparse.Namespace) -> None:
     cfg = load_config()
-    backend = get_backend(cfg)
+    try:
+        backend = get_backend(cfg)
+    except Exception as e:
+        print(f"Error: {e}", file=sys.stderr)
+        sys.exit(1)
     try:
         voices = backend.list_voices()
     except Exception as e:
@@ -229,6 +251,9 @@ def _run_cli() -> None:
     p_set.add_argument("key", help="Key to set (e.g. 'backend', 'voisona.voice_name', 'voicevox.speaker_id')")
     p_set.add_argument("value")
 
+    sub.add_parser("enable", help="Enable TTS reading")
+    sub.add_parser("disable", help="Disable TTS reading")
+
     sub.add_parser("voices", help="List voices from the backend")
     sub.add_parser("pick", help="Interactive voice picker")
 
@@ -255,6 +280,8 @@ def _run_cli() -> None:
         "init": _cmd_init,
         "show": _cmd_show,
         "set": _cmd_set,
+        "enable": _cmd_enable,
+        "disable": _cmd_disable,
         "voices": _cmd_voices,
         "pick": _cmd_pick,
         "register": _cmd_register,

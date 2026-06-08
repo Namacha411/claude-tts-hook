@@ -66,6 +66,8 @@ class VoicevoxBackend:
         self._session.trust_env = False
 
     def speak(self, text: str) -> None:
+        if self._cfg.voicevox.speaker_id is None:
+            raise ValueError("VoiceVox speaker_id is not configured. Run: claude-tts-hook pick")
         chunks = [
             c for c in split_chunks(romanize_english(clean_text(text)), _CHUNK_MAX)
             if c.strip()
