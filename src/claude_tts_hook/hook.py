@@ -80,6 +80,33 @@ def _handle_delta(data: dict[str, Any], cfg: Config) -> None:
                 print(f"claude-tts-hook error: {e}", file=sys.stderr)
 
 
+def _handle_permission_request(data: dict[str, Any], cfg: Config) -> None:
+    tool_name: str = data.get("tool_name", "")
+    tool_input: dict = data.get("tool_input", {})
+
+    if tool_name == "Bash":
+        text = f"Bash: {tool_input.get('command', '')}"
+    elif tool_name in ("Edit", "Write", "MultiEdit"):
+        text = f"ファイル編集: {tool_input.get('file_path', '')}"
+    elif tool_name == "Read":
+        text = f"ファイル読み込み: {tool_input.get('file_path', '')}"
+    else:
+        text = tool_name
+
+    if not text.strip():
+        return
+
+    backend = get_backend(cfg)
+    try:
+        if cfg.debug:
+            _write_debug_log({"event": "permission_request", "tool_name": tool_name, "text": text})
+        backend.speak(text)
+    except Exception as e:
+        if cfg.debug:
+            _write_debug_log({"event": "speak_error", "error": str(e), "type": type(e).__name__})
+        print(f"claude-tts-hook error: {e}", file=sys.stderr)
+
+
 def _run_hook() -> None:
     try:
         raw = sys.stdin.buffer.read()
@@ -94,6 +121,10 @@ def _run_hook() -> None:
 
     if cfg.debug:
         _write_debug_log(data)
+
+    if data.get("hook_event_name") == "PermissionRequest":
+        _handle_permission_request(data, cfg)
+        return
 
     if "delta" in data:
         _handle_delta(data, cfg)

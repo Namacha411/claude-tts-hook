@@ -188,6 +188,9 @@ def _cmd_pick(args: argparse.Namespace) -> None:
     print(f"Selected: {v.display_name}")
 
 
+_HOOK_EVENTS = ("MessageDisplay", "PermissionRequest")
+
+
 def _cmd_register(args: argparse.Namespace) -> None:
     path = _claude_settings_path()
     settings: dict = {}
@@ -196,16 +199,24 @@ def _cmd_register(args: argparse.Namespace) -> None:
             settings = json.load(f)
 
     hooks = settings.setdefault("hooks", {})
-    entries: list = hooks.setdefault("MessageDisplay", [])
-
     command: str = args.command
-    for entry in entries:
-        for h in entry.get("hooks", []):
-            if h.get("command") == command:
-                print("Already registered.")
-                return
+    registered: list[str] = []
 
-    entries.append({"matcher": "", "hooks": [{"type": "command", "command": command}]})
+    for event in _HOOK_EVENTS:
+        entries: list = hooks.setdefault(event, [])
+        already = any(
+            h.get("command") == command
+            for entry in entries
+            for h in entry.get("hooks", [])
+        )
+        if not already:
+            entries.append({"matcher": "", "hooks": [{"type": "command", "command": command}]})
+            registered.append(event)
+
+    if not registered:
+        print("Already registered.")
+        return
+
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", encoding="utf-8") as f:
         json.dump(settings, f, ensure_ascii=False, indent=2)
@@ -222,17 +233,23 @@ def _cmd_unregister(args: argparse.Namespace) -> None:
         settings = json.load(f)
 
     command: str = args.command
-    entries: list = settings.get("hooks", {}).get("MessageDisplay", [])
-    before = len(entries)
-    filtered = [
-        e for e in entries
-        if not any(h.get("command") == command for h in e.get("hooks", []))
-    ]
-    if len(filtered) == before:
+    unregistered: list[str] = []
+
+    for event in _HOOK_EVENTS:
+        entries: list = settings.get("hooks", {}).get(event, [])
+        before = len(entries)
+        filtered = [
+            e for e in entries
+            if not any(h.get("command") == command for h in e.get("hooks", []))
+        ]
+        if len(filtered) < before:
+            settings["hooks"][event] = filtered
+            unregistered.append(event)
+
+    if not unregistered:
         print("Not registered.")
         return
 
-    settings["hooks"]["MessageDisplay"] = filtered
     with path.open("w", encoding="utf-8") as f:
         json.dump(settings, f, ensure_ascii=False, indent=2)
     print(f"Unregistered: {command}")
