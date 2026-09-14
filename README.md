@@ -15,7 +15,7 @@
 | Backend | OS | Free | Notes |
 |---|---|---|---|
 | [Voisona Talk](https://voisona.com/talk/) | Win / Mac | ✓ | REST API on `localhost:32766` |
-| [VoiceVox](https://voicevox.hiroshiba.jp/) | Win / Mac / Linux | ✓ | REST API on `localhost:50021` |
+| [VoiceVox](https://voicevox.hiroshiba.jp/) | Win / Mac / Linux | ✓ | REST API on `localhost:50021`. **Untested** — implemented against the API docs but not yet verified end-to-end against a running VoiceVox instance. Reports welcome. |
 
 ## Installation
 
@@ -82,7 +82,7 @@ Or add manually to `~/.claude/settings.json`:
 ## CLI
 
 ```sh
-claude-tts-hook init [--force]          # create default config
+claude-tts-hook init [backend] [--force] # create default config (backend: voisona|voicevox, default voisona)
 claude-tts-hook show                    # show config (password masked)
 claude-tts-hook set KEY VALUE           # update a config value
 claude-tts-hook voices                  # list voices from the API
