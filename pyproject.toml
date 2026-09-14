@@ -21,6 +21,7 @@ dependencies = [
     "requests>=2.31",
     "fugashi[unidic-lite]",
     "e2k>=0.1",
+    "tomli-w>=1.0",
 ]
 
 [project.urls]

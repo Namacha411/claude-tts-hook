@@ -37,26 +37,20 @@ uvx claude-tts-hook --help
 uvx claude-tts-hook init
 ```
 
-This creates `~/.config/claude-tts-hook/config.json` (Windows: `%APPDATA%/claude-tts-hook/config.json`). Edit it to set your backend and credentials:
+This creates `~/.config/claude-tts-hook/config.toml` (Windows: `%APPDATA%/claude-tts-hook/config.toml`) with only the selected backend's section. Edit it to set your credentials:
 
-```json
-{
-  "backend": "voisona",
-  "max_text_len": 500,
-  "debug": false,
-  "voisona": {
-    "language": "ja_JP",
-    "voice_name": null,
-    "voice_version": null,
-    "auth": "username:password",
-    "poll_interval": 0.5,
-    "poll_timeout": 60.0
-  },
-  "voicevox": {
-    "speaker_id": null
-  }
-}
+```toml
+backend = "voisona"
+max_text_len = 500
+
+[voisona]
+language = "ja_JP"
+auth = "username:password"
+poll_interval = 0.5
+poll_timeout = 60.0
 ```
+
+Using VoiceVox instead? Run `uvx claude-tts-hook init voicevox` to generate a `[voicevox]` section instead of `[voisona]`.
 
 ### 2. Pick a voice
 

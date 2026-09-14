@@ -7,8 +7,10 @@ import sys
 from pathlib import Path
 from typing import Any
 
+import tomli_w
+
 from .backends import get_backend
-from .config import Config, VoisonaConfig, VoicevoxConfig, config_path, load_config, save_config
+from .config import Config, VoisonaConfig, VoicevoxConfig, config_path, load_config, save_config, strip_none
 
 _BACKEND_CONFIGS: dict[str, type] = {
     "voisona": VoisonaConfig,
@@ -81,7 +83,8 @@ def _cmd_init(args: argparse.Namespace) -> None:
     if path.exists() and not args.force:
         print(f"Config already exists at {path}. Use --force to overwrite.")
         sys.exit(1)
-    save_config(Config())
+    backend: str = args.backend
+    save_config(Config(backend=backend), only_backend=backend)
     print(f"Config created: {path}")
 
 
@@ -89,8 +92,8 @@ def _cmd_show(args: argparse.Namespace) -> None:
     cfg = load_config()
     d = dataclasses.asdict(cfg)
     d["voisona"]["auth"] = _mask_auth(cfg.voisona.auth)
-    print(json.dumps(d, ensure_ascii=False, indent=2))
-    print(f"\n# path: {config_path()}")
+    print(tomli_w.dumps(strip_none(d)))
+    print(f"# path: {config_path()}")
 
 
 def _cmd_set(args: argparse.Namespace) -> None:
@@ -243,6 +246,13 @@ def _run_cli() -> None:
     sub = parser.add_subparsers(dest="cmd")
 
     p_init = sub.add_parser("init", help="Create default config")
+    p_init.add_argument(
+        "backend",
+        nargs="?",
+        default="voisona",
+        choices=sorted(_BACKEND_CONFIGS),
+        help="Backend to configure (default: voisona)",
+    )
     p_init.add_argument("--force", action="store_true", help="Overwrite existing config")
 
     sub.add_parser("show", help="Show config (password masked)")

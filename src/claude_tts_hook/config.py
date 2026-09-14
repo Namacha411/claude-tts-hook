@@ -1,9 +1,11 @@
 from __future__ import annotations
 
-import json
 import os
+import tomllib
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
+
+import tomli_w
 
 
 @dataclass
@@ -25,7 +27,7 @@ class VoicevoxConfig:
 class Config:
     backend: str = "voisona"
     max_text_len: int = 500
-    debug: bool = False
+    debug: bool | None = None
     enabled: bool = True
     voisona: VoisonaConfig = field(default_factory=VoisonaConfig)
     voicevox: VoicevoxConfig = field(default_factory=VoicevoxConfig)
@@ -34,32 +36,14 @@ class Config:
 def _config_path() -> Path:
     xdg = os.environ.get("XDG_CONFIG_HOME")
     if xdg:
-        return Path(xdg) / "claude-tts-hook" / "config.json"
-    home_config = Path.home() / ".config" / "claude-tts-hook" / "config.json"
+        return Path(xdg) / "claude-tts-hook" / "config.toml"
+    home_config = Path.home() / ".config" / "claude-tts-hook" / "config.toml"
     if home_config.parent.exists() or os.name != "nt":
         return home_config
     appdata = os.environ.get("APPDATA")
     if appdata:
-        return Path(appdata) / "claude-tts-hook" / "config.json"
+        return Path(appdata) / "claude-tts-hook" / "config.toml"
     return home_config
-
-
-_VOISONA_KEYS = {"language", "voice_name", "voice_version", "auth", "poll_interval", "poll_timeout"}
-_VOICEVOX_KEYS = {"speaker_id"}
-_FLAT_KEYS = _VOISONA_KEYS | _VOICEVOX_KEYS
-
-
-def _migrate(data: dict) -> Config:
-    voisona_data = {k: data[k] for k in _VOISONA_KEYS if k in data}
-    voicevox_data = {k: data[k] for k in _VOICEVOX_KEYS if k in data}
-    return Config(
-        backend=data.get("backend", "voisona"),
-        max_text_len=data.get("max_text_len", 500),
-        debug=data.get("debug", False),
-        enabled=data.get("enabled", True),
-        voisona=VoisonaConfig(**voisona_data),
-        voicevox=VoicevoxConfig(**voicevox_data),
-    )
 
 
 def _dict_to_config(data: dict) -> Config:
@@ -68,31 +52,39 @@ def _dict_to_config(data: dict) -> Config:
     return Config(
         backend=data.get("backend", "voisona"),
         max_text_len=data.get("max_text_len", 500),
-        debug=data.get("debug", False),
+        debug=data.get("debug"),
         enabled=data.get("enabled", True),
         voisona=VoisonaConfig(**{k: v for k, v in voisona_data.items() if k in VoisonaConfig.__dataclass_fields__}),
         voicevox=VoicevoxConfig(**{k: v for k, v in voicevox_data.items() if k in VoicevoxConfig.__dataclass_fields__}),
     )
 
 
+def strip_none(d: dict) -> dict:
+    return {
+        k: strip_none(v) if isinstance(v, dict) else v
+        for k, v in d.items() if v is not None
+    }
+
+
 def load_config() -> Config:
     path = _config_path()
     if not path.exists():
         return Config()
-    with path.open(encoding="utf-8") as f:
-        data = json.load(f)
-    if any(k in data for k in _FLAT_KEYS):
-        cfg = _migrate(data)
-        save_config(cfg)
-        return cfg
+    with path.open("rb") as f:
+        data = tomllib.load(f)
     return _dict_to_config(data)
 
 
-def save_config(cfg: Config) -> None:
+def save_config(cfg: Config, *, only_backend: str | None = None) -> None:
     path = _config_path()
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="utf-8") as f:
-        json.dump(asdict(cfg), f, ensure_ascii=False, indent=2)
+    d = strip_none(asdict(cfg))
+    if only_backend is not None:
+        for name in ("voisona", "voicevox"):
+            if name != only_backend:
+                d.pop(name, None)
+    with path.open("wb") as f:
+        tomli_w.dump(d, f)
 
 
 def config_path() -> Path:
