@@ -1,6 +1,6 @@
 [project]
 name = "claude-tts-hook"
-version = "0.4.0"
+version = "0.5.0"
 description = "Claude Code hook that reads assistant messages aloud via a local TTS engine"
 readme = "README.md"
 license = { file = "LICENSE" }
@@ -21,6 +21,7 @@ dependencies = [
     "requests>=2.31",
     "fugashi[unidic-lite]",
     "e2k>=0.1",
+    "tomli-w>=1.0",
 ]
 
 [project.urls]
